@@ -700,4 +700,56 @@ void main() {
       );
     });
   });
+
+  group('shared demo account', () {
+    test('writes must be denied for the demo account in the migration', () {
+      final String migration = File(
+        'supabase/migrations/20261123000000_web_demo_read_only.sql',
+      ).readAsStringSync();
+
+      expect(
+        migration,
+        contains('demo@expensetracker.app'),
+        reason:
+            'MISSING: the demo account must be matched by its public email. '
+            'A hard-coded uid would re-open writes when the user is recreated.',
+      );
+
+      // One restrictive policy per write command on each of the three tables.
+      // SELECT is intentionally absent: the demo still has to render.
+      for (final String command in <String>['insert', 'update', 'delete']) {
+        expect(
+          RegExp('as\\s+restrictive\\s+for\\s+$command')
+              .allMatches(migration)
+              .length,
+          3,
+          reason:
+              'EXPECTED: one restrictive $command policy on categories, '
+              'subcategories and transactions. Restrictive policies AND with '
+              'the owner policies, so SELECT keeps working while writes fail.',
+        );
+      }
+    });
+
+    test('login copy must not promise exclusivity for a shared account', () {
+      final String login =
+          File('lib/presentation/pages/login_page.dart').readAsStringSync();
+
+      expect(
+        login,
+        isNot(contains('Only you can read them.')),
+        reason:
+            'FALSE CLAIM: the published demo account is shared, so the login '
+            'screen must not tell every visitor that only they can read the '
+            'rows. Say the demo is read-only instead.',
+      );
+      expect(
+        login,
+        contains('shared demo account is read-only'),
+        reason:
+            'MISSING: login copy should tell demo visitors that the shared '
+            'account is read-only before they try to edit it.',
+      );
+    });
+  });
 }

@@ -86,6 +86,57 @@ create policy transactions_owner on public.transactions
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
+-- ------------------------------------------------------ shared demo account
+--
+-- The demo credentials are published, so that account must not be able to
+-- change the data the portfolio shows. Restrictive policies are ANDed with the
+-- owner policies above: SELECT stays open, INSERT/UPDATE/DELETE are denied.
+-- service_role bypasses RLS, so seeding or resetting the demo still works.
+
+create or replace function public.is_demo_account()
+returns boolean
+language sql
+stable
+as $$
+  select coalesce(auth.jwt() ->> 'email', '') = 'demo@expensetracker.app';
+$$;
+
+drop policy if exists categories_demo_no_insert on public.categories;
+create policy categories_demo_no_insert on public.categories
+  as restrictive for insert with check (not public.is_demo_account());
+drop policy if exists categories_demo_no_update on public.categories;
+create policy categories_demo_no_update on public.categories
+  as restrictive for update
+  using (not public.is_demo_account())
+  with check (not public.is_demo_account());
+drop policy if exists categories_demo_no_delete on public.categories;
+create policy categories_demo_no_delete on public.categories
+  as restrictive for delete using (not public.is_demo_account());
+
+drop policy if exists subcategories_demo_no_insert on public.subcategories;
+create policy subcategories_demo_no_insert on public.subcategories
+  as restrictive for insert with check (not public.is_demo_account());
+drop policy if exists subcategories_demo_no_update on public.subcategories;
+create policy subcategories_demo_no_update on public.subcategories
+  as restrictive for update
+  using (not public.is_demo_account())
+  with check (not public.is_demo_account());
+drop policy if exists subcategories_demo_no_delete on public.subcategories;
+create policy subcategories_demo_no_delete on public.subcategories
+  as restrictive for delete using (not public.is_demo_account());
+
+drop policy if exists transactions_demo_no_insert on public.transactions;
+create policy transactions_demo_no_insert on public.transactions
+  as restrictive for insert with check (not public.is_demo_account());
+drop policy if exists transactions_demo_no_update on public.transactions;
+create policy transactions_demo_no_update on public.transactions
+  as restrictive for update
+  using (not public.is_demo_account())
+  with check (not public.is_demo_account());
+drop policy if exists transactions_demo_no_delete on public.transactions;
+create policy transactions_demo_no_delete on public.transactions
+  as restrictive for delete using (not public.is_demo_account());
+
 -- ------------------------------------------------------------ fk ownership
 --
 -- RLS checks the user_id of the row being written, but Postgres FK checks ignore

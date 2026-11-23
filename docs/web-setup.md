@@ -192,5 +192,14 @@ siapa-siapa. Boleh dipublikasikan di portofolio supaya pembuka tautan bisa
 langsung melihat dashboard dan statistik yang terisi. Jangan pakai akun ini
 untuk data sungguhan: kata sandinya sengaja dibagikan.
 
+Akun demo **read-only**. Migration
+`supabase/migrations/20261123000000_web_demo_read_only.sql` menolak
+INSERT/UPDATE/DELETE dari email demo lewat restrictive RLS, jadi pengunjung
+tidak bisa mengubah atau menghapus data portofolio. SELECT tetap jalan. Untuk
+project yang sudah berjalan, jalankan file migration itu sekali di SQL Editor;
+`docs/supabase_schema.sql` sudah memuatnya untuk setup baru. Project demo
+sekarang sudah memakai policy ini. Kalau baris demo pernah perlu di-seed ulang,
+lakukan lewat `service_role`/SQL — akun demo sendiri sudah tidak bisa menulis.
+
 Akun `usera@example.test` dan `userb@example.test` dipakai untuk uji RLS dan
 tidak boleh dicantumkan di portofolio.

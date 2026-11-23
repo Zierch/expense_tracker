@@ -104,8 +104,9 @@ class _LoginPageState extends State<LoginPage> {
                   Text('Sign in', style: theme.textTheme.headlineSmall),
                   const SizedBox(height: 8),
                   Text(
-                    'Your records live in your own Supabase account. '
-                    'Only you can read them.',
+                    'Your records live in your own Supabase account, and each '
+                    'row is visible only to the account that wrote it. The '
+                    'shared demo account is read-only.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: dark ? Colors.white70 : Colors.black54,
                     ),
