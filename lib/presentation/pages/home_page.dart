@@ -9,6 +9,7 @@ import 'package:expense_tracker/domain/entities/summary_result.dart';
 import 'package:expense_tracker/domain/entities/transaction_entity.dart';
 import 'package:expense_tracker/presentation/providers/balance_visibility_provider.dart';
 import 'package:expense_tracker/presentation/providers/providers.dart';
+import 'package:expense_tracker/presentation/providers/selected_month_provider.dart';
 import 'package:expense_tracker/presentation/theme/web_desktop_style.dart';
 import 'package:expense_tracker/presentation/widgets/month_selector.dart';
 import 'package:expense_tracker/presentation/widgets/transaction_tile.dart';
@@ -65,11 +66,10 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
-  DateTime _selectedMonth = DateTime.now();
-
   @override
   Widget build(BuildContext context) {
-    final MonthRange range = MonthRange.of(_selectedMonth);
+    final DateTime selectedMonth = ref.watch(selectedMonthProvider);
+    final MonthRange range = MonthRange.of(selectedMonth);
     final transactionsAsync = ref.watch(transactionsStreamProvider);
     final summaryAsync =
         ref.watch(summaryProvider(start: range.start, end: range.end));
@@ -106,7 +106,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           slivers: [
             SliverToBoxAdapter(
               child: MonthSelector(
-                month: _selectedMonth,
+                month: selectedMonth,
                 onChanged: _selectMonth,
               ),
             ),
@@ -349,11 +349,13 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  Widget _desktopMonthLabel(BuildContext context) => InkWell(
+  Widget _desktopMonthLabel(BuildContext context) {
+    final DateTime selectedMonth = ref.watch(selectedMonthProvider);
+    return InkWell(
         onTap: () async {
           final DateTime? picked = await showMonthPicker(
             context,
-            selected: _selectedMonth,
+            selected: selectedMonth,
             firstMonth: DateTime(2020),
             lastMonth: DateTime.now(),
           );
@@ -363,7 +365,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
-              DateFormat('MMMM yyyy').format(_selectedMonth),
+              DateFormat('MMMM yyyy').format(selectedMonth),
               style: const TextStyle(
                 fontSize: 15,
                 color: WebDesktopStyle.muted,
@@ -375,6 +377,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           ],
         ),
       );
+  }
 
   Widget _desktopBalanceCard(SummaryResult? summary, NumberFormat money) {
     final double balance = summary?.balance ?? 0;
@@ -622,7 +625,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _refresh() async {
-    final MonthRange range = MonthRange.of(_selectedMonth);
+    final MonthRange range = MonthRange.of(ref.read(selectedMonthProvider));
 
     ref.invalidate(transactionsStreamProvider);
     ref.invalidate(summaryProvider(start: range.start, end: range.end));
@@ -638,7 +641,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _selectMonth(DateTime month) {
-    setState(() => _selectedMonth = month);
+    ref.read(selectedMonthProvider.notifier).select(month);
   }
 
   Future<void> _deleteTransaction(int id) async {

@@ -6,6 +6,7 @@ import 'package:expense_tracker/domain/entities/month_range.dart';
 import 'package:expense_tracker/domain/entities/summary_result.dart';
 import 'package:expense_tracker/domain/entities/transaction_entity.dart';
 import 'package:expense_tracker/presentation/providers/providers.dart';
+import 'package:expense_tracker/presentation/providers/selected_month_provider.dart';
 import 'package:expense_tracker/presentation/theme/web_desktop_style.dart';
 import 'package:expense_tracker/presentation/pages/backup_page.dart' show ReportCard;
 import 'package:expense_tracker/presentation/widgets/category_pie_chart.dart';
@@ -88,9 +89,25 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
   // FigCraft desktop palette is web + dark only; Android keeps its green one.
   bool get _webDesktop => kIsWeb && Theme.of(context).brightness == Brightness.dark;
 
-  late DateTime _selectedDate = widget.initialMonth ?? DateTime.now();
+  DateTime? _localDate;
   late StatisticsPeriod _period = widget.initialPeriod;
   int _tabIndex = 0; // 0 = Expense, 1 = Income
+
+  @override
+  void initState() {
+    super.initState();
+    _localDate = widget.initialMonth;
+  }
+
+  DateTime get _selectedDate => _localDate ?? ref.read(selectedMonthProvider);
+
+  void _setSelectedDate(DateTime date) {
+    if (widget.initialMonth != null) {
+      setState(() => _localDate = date);
+    } else {
+      ref.read(selectedMonthProvider.notifier).select(date);
+    }
+  }
 
   /// The month this page describes when in month mode.
   ///
@@ -100,6 +117,9 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.initialMonth == null) {
+      ref.watch(selectedMonthProvider);
+    }
     final MonthRange range = _range;
     final WeekSpan currentWeek = range.weeks.firstWhere(
       (w) => w.contains(_selectedDate),
@@ -198,8 +218,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
           if (_period == StatisticsPeriod.month)
             MonthSelector(
               month: _selectedDate,
-              onChanged: (DateTime month) =>
-                  setState(() => _selectedDate = month),
+              onChanged: _setSelectedDate,
             )
           else if (_period == StatisticsPeriod.week)
             _buildWeekSelector(
@@ -377,13 +396,11 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
             icon: const Icon(Icons.chevron_left),
             tooltip: 'Previous week',
             onPressed: () {
-              setState(() {
-                _selectedDate = DateTime(
-                  _selectedDate.year,
-                  _selectedDate.month,
-                  _selectedDate.day - 7,
-                );
-              });
+              _setSelectedDate(DateTime(
+                _selectedDate.year,
+                _selectedDate.month,
+                _selectedDate.day - 7,
+              ));
             },
           ),
           Text(
@@ -398,13 +415,11 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
             icon: const Icon(Icons.chevron_right),
             tooltip: 'Next week',
             onPressed: () {
-              setState(() {
-                _selectedDate = DateTime(
-                  _selectedDate.year,
-                  _selectedDate.month,
-                  _selectedDate.day + 7,
-                );
-              });
+              _setSelectedDate(DateTime(
+                _selectedDate.year,
+                _selectedDate.month,
+                _selectedDate.day + 7,
+              ));
             },
           ),
         ],
@@ -425,13 +440,11 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
             icon: const Icon(Icons.chevron_left),
             tooltip: 'Previous year',
             onPressed: () {
-              setState(() {
-                _selectedDate = DateTime(
-                  _selectedDate.year - 1,
-                  _selectedDate.month,
-                  1,
-                );
-              });
+              _setSelectedDate(DateTime(
+                _selectedDate.year - 1,
+                _selectedDate.month,
+                1,
+              ));
             },
           ),
           Text(
@@ -446,13 +459,11 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
             icon: const Icon(Icons.chevron_right),
             tooltip: 'Next year',
             onPressed: () {
-              setState(() {
-                _selectedDate = DateTime(
-                  _selectedDate.year + 1,
-                  _selectedDate.month,
-                  1,
-                );
-              });
+              _setSelectedDate(DateTime(
+                _selectedDate.year + 1,
+                _selectedDate.month,
+                1,
+              ));
             },
           ),
         ],

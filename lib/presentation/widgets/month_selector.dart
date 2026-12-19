@@ -8,9 +8,8 @@
 // content, and the picker only offers months.
 //
 // The statistics page uses the same widget and the same dialog for the same
-// reason, and it does it with its own state: the two screens are opened one at a
-// time and are not meant to move together, so a shared selection would make
-// opening one silently change the other.
+// reason, and both screens share their selected month through
+// `selectedMonthProvider` so moving between tabs keeps the chosen month.
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
