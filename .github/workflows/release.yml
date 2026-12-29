@@ -136,17 +136,13 @@ jobs:
             exit 1
           fi
 
-      # The notes are committed before the tag so they can be reviewed like any
-      # other change; the build details (versionCode, SHA-256) are appended below
-      # because they do not exist until the APK does.
+      # The notes live in CHANGELOG.md and are committed before the tag so they
+      # can be reviewed like any other change; the build details (versionCode,
+      # SHA-256) are appended below because they do not exist until the APK does.
       - name: Release notes exist
         if: github.event_name == 'push'
         run: |
-          notes="docs/releases/v${GITHUB_REF_NAME#v}.md"
-          if [ ! -f "$notes" ]; then
-            echo "::error::$notes is missing — write the release notes and commit them before tagging"
-            exit 1
-          fi
+          tool/release_notes.sh "${GITHUB_REF_NAME#v}" > /dev/null
 
       - run: flutter test
 
@@ -222,12 +218,10 @@ jobs:
         run: |
           version_code="$(sed -n 's/^version: .*+//p' pubspec.yaml)"
           notes="$(mktemp)"
-          cp "docs/releases/v$VERSION.md" "$notes"
+          tool/release_notes.sh "$VERSION" > "$notes"
           # The block below opens with a blank line, which is only a paragraph
-          # break if the notes file ends with a newline. A notes file that does not
-          # — most of them, since an editor is free to leave it off — would glue
-          # "Build details" onto its last paragraph. Normalised here so the two
-          # cannot depend on each other.
+          # break if the notes body ends with a newline. Normalised here so the
+          # two cannot depend on each other.
           [ -z "$(tail -c 1 "$notes")" ] || printf '\n' >> "$notes"
           cat >> "$notes" <<EOF
 
@@ -239,9 +233,8 @@ jobs:
           - built by CI from tag \`$GITHUB_REF_NAME\` (\`$GITHUB_SHA\`); source: MIT, see \`LICENSE\`
           EOF
 
-          # A notes file that opens with a heading gives the release its title.
-          title="$(sed -n '1s/^# //p' "docs/releases/v$VERSION.md")"
-          [ -n "$title" ] || title="v$VERSION"
+          # The changelog heading carries the human title.
+          title="$(tool/release_notes.sh "$VERSION" --title)"
 
           # One asset, under the name that says what it is; see the header.
           gh release create "v$VERSION" \

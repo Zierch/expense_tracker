@@ -19,8 +19,8 @@ Whatever moves, `+n` always goes up by one: Android refuses to install a build
 whose `versionCode` is not greater than the one already on the phone.
 
 Releases are published by pushing the version tag: `.github/workflows/release.yml`
-builds, signs and attaches the APK, using the notes committed at
-`docs/releases/v<version>.md`. Do not move or delete a published tag — phones
+builds, signs and attaches the APK, using the section for that version in
+`CHANGELOG.md`. Do not move or delete a published tag — phones
 may already have read it — fix forward with the next patch instead.
 
 The workflow will not publish from a tag that CI has not passed: before it writes
@@ -41,6 +41,18 @@ To test that build without cutting a version, run the workflow by hand
 (`Actions` → `Release` → `Run workflow`): same steps, same signing key, nothing
 published, and the APK arrives as a workflow artifact. It still waits for the
 `release` environment's approval, which only the reviewer named there can give.
+
+## Changelog
+
+Every user-visible change gets an entry under `## [Unreleased]` in `CHANGELOG.md`
+at the root, written in the same prose style as the existing entries. Do not
+create per-release files in `docs/`; `CHANGELOG.md` is the single record.
+
+At release time move the `Unreleased` entries under a new
+`## [x.y.z] - YYYY-MM-DD — <short title>` heading at the top of the released
+list, matching `pubspec.yaml` and the tag. The release workflow extracts that
+section with `tool/release_notes.sh`; a version with no section, or an empty one,
+fails the release before anything is published.
 
 ## Delete the branch after a pull request merges cleanly
 
