@@ -1073,6 +1073,49 @@ void main() {
       expect(code, isNot(contains('trailing')));
     });
   });
+
+  group('changelog release notes', () {
+    test('CHANGELOG.md has notes for the version in pubspec.yaml', () {
+      final String pubspec = File('pubspec.yaml').readAsStringSync();
+      final RegExpMatch? match = RegExp(
+        r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+',
+        multiLine: true,
+      ).firstMatch(pubspec);
+      expect(match, isNotNull,
+          reason: 'pubspec.yaml must carry an x.y.z+n version');
+      final String version = match!.group(1)!;
+
+      final String changelog = File('CHANGELOG.md').readAsStringSync();
+      final int start = changelog.indexOf('## [$version]');
+      expect(start, isNonNegative,
+          reason:
+              'CHANGELOG.md must have a section for the version being released');
+      final int bodyStart = changelog.indexOf('\n', start) + 1;
+      final int next = changelog.indexOf('\n## ', bodyStart);
+      final String body = (next == -1
+              ? changelog.substring(bodyStart)
+              : changelog.substring(bodyStart, next))
+          .trim();
+      expect(body, isNotEmpty,
+          reason:
+              'the CHANGELOG.md section becomes the release notes, so it cannot be empty');
+      expect(body, isNot(contains('\n## ')),
+          reason:
+              'a version body ends at the next "## " heading, so inner headings must use ###');
+    });
+
+    test('release notes are read from CHANGELOG.md, not per-release files', () {
+      final String workflow =
+          File('.github/workflows/release.yml').readAsStringSync();
+      expect(workflow, contains('tool/release_notes.sh'),
+          reason: 'the release workflow extracts notes from CHANGELOG.md');
+      expect(workflow, isNot(contains('docs/releases')),
+          reason: 'the old per-release notes path is retired');
+      expect(Directory('docs/releases').existsSync(), isFalse,
+          reason:
+              'all notes moved into CHANGELOG.md; do not recreate docs/releases');
+    });
+  });
 }
 
 /// Returns the contents of the first `<name> ... </name>` pair in [xml], or an

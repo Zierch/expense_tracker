@@ -248,10 +248,11 @@ architecture, and you would share the right one for each phone.
 publishes the APK when a version tag is pushed, so the published artifact is
 always the tagged commit rather than whatever was on a laptop.
 
-1. Write the notes to `docs/releases/v<version>.md`. If the first line is a
-   `# heading`, it becomes the release title; the build details (versionCode,
-   SHA-256, commit) are appended by the workflow, because they do not exist until
-   the APK does.
+1. Move the `Unreleased` entries in `CHANGELOG.md` under a new heading
+   `## [<version>] - YYYY-MM-DD — <title>`. The heading's subtitle becomes the
+   release title, and the section's body becomes the release notes; the build
+   details (versionCode, SHA-256, commit) are appended by the workflow, because
+   they do not exist until the APK does.
 2. Bump `version:` in `pubspec.yaml` — the last number by default, see
    [AGENTS.md](AGENTS.md) — and commit it as `chore: release <version>`.
 3. Push that commit and wait for `CI` to be green.
