@@ -94,4 +94,40 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     },
   );
+
+  sqliteWidgetTest(
+    'an error on the Google account stream never replaces the settings page',
+    (AppDatabase db, WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1000, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: <Override>[
+          databaseProvider.overrideWithValue(db),
+          googleAccountProvider.overrideWith(
+            (Ref ref) => Stream<GoogleSignInAccount?>.error(
+              StateError('sign-in cancelled'),
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: BackupPage()),
+      ));
+
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // The rest of Settings must stay usable; the failure is reported inside
+      // the Google card, with a retry, not as a page that only shows one notice.
+      expect(find.text('Appearance'), findsOneWidget);
+      expect(find.text('Backup to Google Drive'), findsOneWidget);
+      expect(find.text('App updates'), findsOneWidget);
+      expect(find.text('Google Drive could not be loaded'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 100));
+    },
+  );
 }

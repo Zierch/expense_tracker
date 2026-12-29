@@ -56,6 +56,9 @@ abstract final class _HomeDesign {
   // Bundled mascot assets
   static const String piggyBankAsset = 'assets/images/piggy_bank.png';
   static const String receiptMascotAsset = 'assets/images/receipt_mascot.png';
+
+  /// What each money figure is replaced with while amounts are hidden.
+  static const String hiddenAmount = 'Rp ••••••';
 }
 
 class HomePage extends ConsumerStatefulWidget {
@@ -217,7 +220,51 @@ class _HomePageState extends ConsumerState<HomePage> {
               ),
               error: (e, _) => SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: Text('Error: $e')),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(_HomeDesign.spacingScreen),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.cloud_off_outlined,
+                          size: 48,
+                          color: isDark
+                              ? _HomeDesign.darkMuted
+                              : _HomeDesign.lightMuted,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Could not load transactions.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? _HomeDesign.darkText
+                                : _HomeDesign.lightText,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Check your connection, then try again.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? _HomeDesign.darkMuted
+                                : _HomeDesign.lightMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: _refresh,
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('Try again'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -336,7 +383,26 @@ class _HomePageState extends ConsumerState<HomePage> {
                     ),
                     error: (Object error, _) => Padding(
                       padding: const EdgeInsets.all(40),
-                      child: Center(child: Text('Error: $error')),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            const Text(
+                              'Could not load transactions.',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: WebDesktopStyle.text,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _refresh,
+                              icon: const Icon(Icons.refresh, size: 18),
+                              label: const Text('Try again'),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -380,6 +446,10 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Widget _desktopBalanceCard(SummaryResult? summary, NumberFormat money) {
+    final bool visible = ref.watch(balanceVisibleProvider);
+    // A summary that has not arrived yet (or failed) is unknown, not zero: showing
+    // Rp 0 while the query is in flight read as "you have no money".
+    final bool known = summary != null;
     final double balance = summary?.balance ?? 0;
     final double income = summary?.totalIncome ?? 0;
     final double expense = summary?.totalExpense ?? 0;
@@ -393,16 +463,46 @@ class _HomePageState extends ConsumerState<HomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Text('TOTAL BALANCE',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: WebDesktopStyle.muted,
-                letterSpacing: 0.4,
-              )),
-          const SizedBox(height: 12),
+          SizedBox(
+            height: 24,
+            child: Row(
+              children: <Widget>[
+                const Expanded(
+                  child: Text('TOTAL BALANCE',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: WebDesktopStyle.muted,
+                        letterSpacing: 0.4,
+                      )),
+                ),
+                IconButton(
+                  onPressed: () => ref
+                      .read(balanceVisibleProvider.notifier)
+                      .toggle(),
+                  icon: Icon(
+                    visible
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  iconSize: 18,
+                  color: WebDesktopStyle.muted,
+                  tooltip: visible ? 'Hide amounts' : 'Show amounts',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
           Text(
-            money.format(balance),
+            known
+                ? (visible ? money.format(balance) : _HomeDesign.hiddenAmount)
+                : '—',
             style: const TextStyle(
               fontSize: 36,
               fontWeight: FontWeight.bold,
@@ -415,7 +515,11 @@ class _HomePageState extends ConsumerState<HomePage> {
               Expanded(
                 child: _desktopChip(
                   'Income',
-                  money.format(income),
+                  known
+                      ? (visible
+                          ? money.format(income)
+                          : _HomeDesign.hiddenAmount)
+                      : '—',
                   Icons.north_east,
                   WebDesktopStyle.positive,
                 ),
@@ -424,7 +528,11 @@ class _HomePageState extends ConsumerState<HomePage> {
               Expanded(
                 child: _desktopChip(
                   'Expense',
-                  money.format(expense),
+                  known
+                      ? (visible
+                          ? money.format(expense)
+                          : _HomeDesign.hiddenAmount)
+                      : '—',
                   Icons.south_east,
                   WebDesktopStyle.negative,
                 ),
@@ -500,7 +608,9 @@ class _HomePageState extends ConsumerState<HomePage> {
           ),
           const SizedBox(height: 12),
           Text(
-            '${income + expense} transactions',
+            transactions == null
+                ? '—'
+                : '${income + expense} transactions',
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
@@ -509,7 +619,9 @@ class _HomePageState extends ConsumerState<HomePage> {
           ),
           const SizedBox(height: 6),
           Text(
-            '$expense expense  ·  $income income',
+            transactions == null
+                ? 'Loading…'
+                : '$expense expense  ·  $income income',
             style: const TextStyle(fontSize: 14, color: WebDesktopStyle.muted),
           ),
         ],
@@ -542,6 +654,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               width: 160,
               child: Text('AMOUNT', style: muted, textAlign: TextAlign.right),
             ),
+            const SizedBox(width: 40),
           ],
         ),
         const SizedBox(height: 8),
@@ -600,6 +713,20 @@ class _HomePageState extends ConsumerState<HomePage> {
                         color: transaction.isIncome
                             ? WebDesktopStyle.positive
                             : WebDesktopStyle.negative,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: IconButton(
+                      onPressed: () => _deleteTransaction(transaction.id),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      color: WebDesktopStyle.muted,
+                      tooltip: 'Delete transaction',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
                       ),
                     ),
                   ),
@@ -663,7 +790,20 @@ class _HomePageState extends ConsumerState<HomePage> {
       ),
     );
     if (confirmed == true && mounted) {
-      await ref.read(deleteTransactionUseCaseProvider).call(id);
+      try {
+        await ref.read(deleteTransactionUseCaseProvider).call(id);
+      } on Object catch (error) {
+        if (!mounted) return;
+        final String text = error.toString();
+        final String message =
+            (text.contains('row-level security') ||
+                    text.contains('permission denied'))
+                ? 'This account is read-only, so transactions cannot be deleted.'
+                : 'Could not delete the transaction: $error';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
     }
   }
 }
@@ -673,8 +813,6 @@ class HomeBalanceCard extends ConsumerWidget {
   final AsyncValue<SummaryResult> summaryAsync;
 
   const HomeBalanceCard({super.key, required this.summaryAsync});
-
-  static const String _hiddenBalance = 'Rp ••••••';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -733,8 +871,8 @@ class HomeBalanceCard extends ConsumerWidget {
                             iconSize: 18,
                             color: _HomeDesign.accentLight,
                             tooltip: balanceVisible
-                                ? 'Hide balance'
-                                : 'Show balance',
+                                ? 'Hide amounts'
+                                : 'Show amounts',
                             visualDensity: VisualDensity.compact,
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(
@@ -751,7 +889,7 @@ class HomeBalanceCard extends ConsumerWidget {
                         child: Text(
                           balanceVisible
                               ? _formatCurrency(summary.balance)
-                              : _hiddenBalance,
+                              : _HomeDesign.hiddenAmount,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 32,
@@ -788,7 +926,9 @@ class HomeBalanceCard extends ConsumerWidget {
                   Expanded(
                     child: _BalanceStatItem(
                       label: 'Income',
-                      value: _formatCurrency(summary.totalIncome),
+                      value: balanceVisible
+                          ? _formatCurrency(summary.totalIncome)
+                          : _HomeDesign.hiddenAmount,
                       icon: Icons.south_west_rounded,
                       iconColor: _HomeDesign.accentLight,
                     ),
@@ -801,7 +941,9 @@ class HomeBalanceCard extends ConsumerWidget {
                   Expanded(
                     child: _BalanceStatItem(
                       label: 'Expense',
-                      value: _formatCurrency(summary.totalExpense),
+                      value: balanceVisible
+                          ? _formatCurrency(summary.totalExpense)
+                          : _HomeDesign.hiddenAmount,
                       icon: Icons.north_east_rounded,
                       iconColor: _HomeDesign.darkError,
                       alignEnd: true,
@@ -836,7 +978,7 @@ class HomeBalanceCard extends ConsumerWidget {
           borderRadius: BorderRadius.circular(_HomeDesign.radiusHero),
         ),
         child: Text(
-          'Error: $e',
+          'Could not load this month\'s totals. Pull down to try again.',
           style: TextStyle(
             color: Theme.of(context).colorScheme.onErrorContainer,
           ),

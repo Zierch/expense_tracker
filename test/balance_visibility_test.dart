@@ -116,9 +116,11 @@ void main() {
             'longer readable over a shoulder');
     expect(_cardText(tester), contains('Rp ••••••'),
         reason: 'and the row says so rather than showing an empty gap');
-    expect(_cardText(tester), contains(_rupiah(500000)),
-        reason: 'income and expense are the entries the user made, not the '
-            'figure being hidden, so they stay');
+    expect(_cardText(tester), isNot(contains(_rupiah(5000000))),
+        reason: 'income is hidden with the balance: leaving it readable gave the '
+            'hidden balance away');
+    expect(_cardText(tester), isNot(contains(_rupiah(500000))),
+        reason: 'expense is hidden with the balance too');
     expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget,
         reason: 'the way back has to be the control the user just used');
 
