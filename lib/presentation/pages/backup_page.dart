@@ -179,6 +179,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   Widget build(BuildContext context) {
     final AsyncValue<GoogleSignInAccount?> account =
         ref.watch(googleAccountProvider);
+    final GoogleSignInAccount? user = account.valueOrNull;
+    final Object? accountError = account.hasError ? account.error : null;
+    final bool accountLoading = account.isLoading;
 
     return Scaffold(
       appBar: AppBar(
@@ -191,25 +194,19 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         ),
         automaticallyImplyLeading: false,
       ),
-      body: account.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (Object error, StackTrace stackTrace) => ListView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: _DesignTokens.spacingScreen,
-            vertical: _DesignTokens.spacingMedium,
-          ),
-          children: <Widget>[
-            _buildNotice(
-              icon: Icons.settings_suggest_outlined,
-              title: 'Google Drive is not ready',
-              message: _describeError(error),
-              tone: Theme.of(context).colorScheme.error,
+      // Settings stay on screen whatever the Google account stream says: an
+      // error there is one account card's problem, not a reason to replace
+      // Appearance, Reports and App updates with a single notice.
+      body: user == null
+          ? _buildSignedOut(
+              accountError: accountError,
+              accountLoading: accountLoading,
+            )
+          : _buildSignedIn(
+              user,
+              accountError: accountError,
+              accountLoading: accountLoading,
             ),
-          ],
-        ),
-        data: (GoogleSignInAccount? user) =>
-            user == null ? _buildSignedOut() : _buildSignedIn(user),
-      ),
     );
   }
 
@@ -403,7 +400,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: _handleSignIn,
+                onPressed: _busy ? null : _handleSignIn,
                 style: _buttonStyle(),
                 icon: const Icon(Icons.login_rounded),
                 label: const Text('Connect Google Drive'),
@@ -418,7 +415,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   // Signed out
   // ---------------------------------------------------------------------------
 
-  Widget _buildAccountSignedOut() {
+  Widget _buildAccountSignedOut({
+    Object? accountError,
+    bool accountLoading = false,
+  }) {
     final ThemeData theme = Theme.of(context);
     final bool isDark = theme.brightness == Brightness.dark;
 
@@ -448,8 +448,12 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               ),
             ),
           ),
+          if (accountLoading) ...<Widget>[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(),
+          ],
           const SizedBox(height: 12),
-          if (ref.watch(lastGoogleEmailProvider).valueOrNull case final email?) ...[
+          if (ref.watch(lastGoogleEmailProvider).valueOrNull case final email?) ...<Widget>[
             Text('Last used: $email', style: theme.textTheme.bodySmall),
             const SizedBox(height: 8),
           ],
@@ -461,6 +465,46 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               color: isDark ? _DesignTokens.darkText : _DesignTokens.lightText,
             ),
           ),
+          if (accountError != null) ...<Widget>[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.error.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: theme.colorScheme.error.withOpacity(0.35),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Google Drive could not be loaded',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    _describeError(accountError),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: isDark
+                          ? _DesignTokens.darkMuted
+                          : _DesignTokens.lightMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton.icon(
+                    onPressed: _busy ? null : _retryAccount,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Try again'),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
@@ -478,41 +522,51 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     );
   }
 
-  Widget _buildSignedOut() {
+  Widget _buildSignedOut({
+    Object? accountError,
+    bool accountLoading = false,
+  }) {
     final ThemeData theme = Theme.of(context);
 
-    return ListView(
-      padding: const EdgeInsets.symmetric(
-        horizontal: _DesignTokens.spacingScreen,
-        vertical: _DesignTokens.spacingMedium,
-      ),
-      children: <Widget>[
-        _buildAppearance(),
-        const SizedBox(height: _DesignTokens.spacingMedium),
-        _buildAccountSignedOut(),
-        const SizedBox(height: _DesignTokens.spacingMedium),
-        _buildNotice(
-          icon: Icons.lock_outline,
-          title: 'Limited access',
-          message:
-              'This app only requests the drive.file scope, so it can only see '
-              'the backup files it created itself — never the rest of your Drive.',
-          tone: theme.colorScheme.primary,
+    return RefreshIndicator(
+      onRefresh: _refreshAccount,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(
+          horizontal: _DesignTokens.spacingScreen,
+          vertical: _DesignTokens.spacingMedium,
         ),
-        const SizedBox(height: _DesignTokens.spacingMedium),
-        _buildSnapshotSyncPreview(),
-        const SizedBox(height: _DesignTokens.spacingMedium),
-        const _UpdateCard(),
-        if (_error != null) ...<Widget>[
+        children: <Widget>[
+          _buildAppearance(),
+          const SizedBox(height: _DesignTokens.spacingMedium),
+          _buildAccountSignedOut(
+            accountError: accountError,
+            accountLoading: accountLoading,
+          ),
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: _DesignTokens.spacingMedium),
+            _buildNotice(
+              icon: Icons.error_outline,
+              title: _errorTitle,
+              message: _error!,
+              tone: theme.colorScheme.error,
+            ),
+          ],
           const SizedBox(height: _DesignTokens.spacingMedium),
           _buildNotice(
-            icon: Icons.error_outline,
-            title: _errorTitle,
-            message: _error!,
-            tone: theme.colorScheme.error,
+            icon: Icons.lock_outline,
+            title: 'Limited access',
+            message:
+                'This app only requests the drive.file scope, so it can only see '
+                'the backup files it created itself — never the rest of your Drive.',
+            tone: theme.colorScheme.primary,
           ),
+          const SizedBox(height: _DesignTokens.spacingMedium),
+          _buildSnapshotSyncPreview(),
+          const SizedBox(height: _DesignTokens.spacingMedium),
+          const _UpdateCard(),
         ],
-      ],
+      ),
     );
   }
 
@@ -520,7 +574,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   // Signed in
   // ---------------------------------------------------------------------------
 
-  Widget _buildAccountSignedIn(GoogleSignInAccount user) {
+  Widget _buildAccountSignedIn(
+    GoogleSignInAccount user, {
+    Object? accountError,
+    bool accountLoading = false,
+  }) {
     final ThemeData theme = Theme.of(context);
     final bool isDark = theme.brightness == Brightness.dark;
 
@@ -551,6 +609,19 @@ class _BackupPageState extends ConsumerState<BackupPage> {
             ),
           ),
           const SizedBox(height: 16),
+          if (accountLoading) ...<Widget>[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 12),
+          ],
+          if (accountError != null) ...<Widget>[
+            Text(
+              'Google Drive could not be refreshed: ${_describeError(accountError)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: <Widget>[
               GoogleUserCircleAvatar(identity: user),
@@ -592,34 +663,46 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     );
   }
 
-  Widget _buildSignedIn(GoogleSignInAccount user) {
+  Widget _buildSignedIn(
+    GoogleSignInAccount user, {
+    Object? accountError,
+    bool accountLoading = false,
+  }) {
     final ThemeData theme = Theme.of(context);
 
-    return ListView(
-      padding: const EdgeInsets.symmetric(
-        horizontal: _DesignTokens.spacingScreen,
-        vertical: _DesignTokens.spacingMedium,
-      ),
-      children: <Widget>[
-        _buildAppearance(),
-        const SizedBox(height: _DesignTokens.spacingMedium),
-        _buildAccountSignedIn(user),
-        const SizedBox(height: _DesignTokens.spacingMedium),
-        _buildAccessNotice(),
-        const SizedBox(height: _DesignTokens.spacingMedium),
-        _buildSnapshotSyncPreview(),
-        const SizedBox(height: _DesignTokens.spacingMedium),
-        const _UpdateCard(),
-        if (_error != null) ...<Widget>[
+    return RefreshIndicator(
+      onRefresh: _refreshAccount,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(
+          horizontal: _DesignTokens.spacingScreen,
+          vertical: _DesignTokens.spacingMedium,
+        ),
+        children: <Widget>[
+          _buildAppearance(),
           const SizedBox(height: _DesignTokens.spacingMedium),
-          _buildNotice(
-            icon: Icons.error_outline,
-            title: _errorTitle,
-            message: _error!,
-            tone: theme.colorScheme.error,
+          _buildAccountSignedIn(
+            user,
+            accountError: accountError,
+            accountLoading: accountLoading,
           ),
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: _DesignTokens.spacingMedium),
+            _buildNotice(
+              icon: Icons.error_outline,
+              title: _errorTitle,
+              message: _error!,
+              tone: theme.colorScheme.error,
+            ),
+          ],
+          const SizedBox(height: _DesignTokens.spacingMedium),
+          _buildAccessNotice(),
+          const SizedBox(height: _DesignTokens.spacingMedium),
+          _buildSnapshotSyncPreview(),
+          const SizedBox(height: _DesignTokens.spacingMedium),
+          const _UpdateCard(),
         ],
-      ],
+      ),
     );
   }
 
@@ -739,6 +822,23 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   // Actions
   // ---------------------------------------------------------------------------
 
+  /// Re-reads the Google account after an error on its stream.
+  Future<void> _refreshAccount() async {
+    ref.invalidate(googleAccountProvider);
+    ref.invalidate(lastGoogleEmailProvider);
+    try {
+      await ref.read(googleAccountProvider.future);
+    } on Object {
+      // The error (if any) is rendered inline in the Google card.
+    }
+  }
+
+  void _retryAccount() {
+    setState(() => _error = null);
+    ref.invalidate(googleAccountProvider);
+    ref.invalidate(lastGoogleEmailProvider);
+  }
+
   Future<void> _handleSignIn() async {
     await _run(
       () async {
@@ -806,6 +906,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     Future<void> Function() action, {
     String errorTitle = 'Export failed',
   }) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -814,6 +915,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
     try {
       await action();
+    } on SignInCancelledException {
+      // Backing out of Google's account sheet is a normal answer, not a
+      // failure: no red card, just a short neutral confirmation.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sign-in cancelled.')),
+        );
+      }
     } on Object catch (error) {
       if (mounted) {
         setState(() => _error = _describeError(error));

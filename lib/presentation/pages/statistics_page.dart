@@ -248,9 +248,12 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
                   final expenses = inPeriod.where((t) => t.isExpense).toList();
                   final incomes = inPeriod.where((t) => t.isIncome).toList();
 
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                    children: [
+                  return RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                      children: [
                       _buildTabSelector(
                         isDark: isDark,
                         surfaceColor: surfaceColor,
@@ -286,41 +289,79 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
                         ),
                       const SizedBox(height: 16),
                       const ReportCard(),
-                    ],
+                      ],
+                    ),
                   );
                 },
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      'Error: $e',
-                      style: TextStyle(
-                        color: isDark
-                            ? const Color(0xFFFF9393)
-                            : Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ),
+                error: (e, _) => _buildErrorState(),
               ),
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Text(
-                    'Error: $e',
-                    style: TextStyle(
-                      color: isDark
-                          ? const Color(0xFFFF9393)
-                          : Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              ),
+              error: (e, _) => _buildErrorState(),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Reloads the dashboard's data after an error, or on pull-to-refresh.
+  Future<void> _refresh() async {
+    ref.invalidate(transactionsStreamProvider);
+    try {
+      await ref.read(transactionsStreamProvider.future);
+    } on Object {
+      // The error state below offers the next retry.
+    }
+  }
+
+  /// A failed read says what happened and offers a retry instead of printing
+  /// the raw exception, which left the page with no way forward.
+  Widget _buildErrorState() {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 48,
+              color: isDark
+                  ? StatisticsDesign.darkMuted
+                  : StatisticsDesign.lightMuted,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Could not load statistics.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: isDark
+                    ? StatisticsDesign.darkText
+                    : StatisticsDesign.lightText,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Check your connection, then try again.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark
+                    ? StatisticsDesign.darkMuted
+                    : StatisticsDesign.lightMuted,
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _refresh,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Try again'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -354,7 +395,19 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
           ),
         ],
         selected: {_period},
-        onSelectionChanged: (s) => setState(() => _period = s.first),
+        onSelectionChanged: (s) {
+          final StatisticsPeriod next = s.first;
+          // Switching to Week from the current month should open the week that
+          // holds today, not the week of the 1st the month picker anchored on.
+          if (next == StatisticsPeriod.week && widget.initialMonth == null) {
+            final DateTime now = DateTime.now();
+            if (_selectedDate.year == now.year &&
+                _selectedDate.month == now.month) {
+              _setSelectedDate(now);
+            }
+          }
+          setState(() => _period = next);
+        },
         showSelectedIcon: false,
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith<Color>((states) {
@@ -414,13 +467,16 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
           IconButton(
             icon: const Icon(Icons.chevron_right),
             tooltip: 'Next week',
-            onPressed: () {
-              _setSelectedDate(DateTime(
-                _selectedDate.year,
-                _selectedDate.month,
-                _selectedDate.day + 7,
-              ));
-            },
+            // Future weeks have no data; stop at the week that holds today.
+            onPressed: week.contains(DateTime.now())
+                ? null
+                : () {
+                    _setSelectedDate(DateTime(
+                      _selectedDate.year,
+                      _selectedDate.month,
+                      _selectedDate.day + 7,
+                    ));
+                  },
           ),
         ],
       ),
@@ -458,13 +514,17 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
           IconButton(
             icon: const Icon(Icons.chevron_right),
             tooltip: 'Next year',
-            onPressed: () {
-              _setSelectedDate(DateTime(
-                _selectedDate.year + 1,
-                _selectedDate.month,
-                1,
-              ));
-            },
+            // Same rule as the month picker: the current year is the newest one
+            // there can be data for.
+            onPressed: year >= DateTime.now().year
+                ? null
+                : () {
+                    _setSelectedDate(DateTime(
+                      _selectedDate.year + 1,
+                      _selectedDate.month,
+                      1,
+                    ));
+                  },
           ),
         ],
       ),

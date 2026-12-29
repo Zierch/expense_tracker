@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
@@ -17,6 +17,14 @@ class BackupException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// The user dismissed the Google account sheet.
+///
+/// Cancelling is an ordinary answer, not a failure: the settings page treats it
+/// as a no-op instead of painting an error card over the page.
+class SignInCancelledException extends BackupException {
+  SignInCancelledException() : super('Sign-in was cancelled.');
 }
 
 /// Outcome of a successful archive upload.
@@ -198,8 +206,14 @@ class GoogleDriveService {
         _accountController.add(_account);
       },
       onError: (Object error) {
+        // An error on the auth event stream used to be forwarded straight to
+        // the account stream, which put the whole Settings page into an error
+        // state that never recovered (and hid every other setting behind one
+        // notice card). A failed event means there is no account to show, not
+        // that the page is broken, so report it as signed out.
+        debugPrint('Google authentication event error: $error');
         _account = null;
-        _accountController.addError(error);
+        _accountController.add(null);
       },
     );
   }
@@ -222,6 +236,9 @@ class GoogleDriveService {
       await _signInMemory.remember();
       return account;
     } on GoogleSignInException catch (error) {
+      if (error.code == GoogleSignInExceptionCode.canceled) {
+        throw SignInCancelledException();
+      }
       throw BackupException(_describeSignInError(error));
     }
   }

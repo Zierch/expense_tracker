@@ -45,7 +45,13 @@ class _WebSettingsPageState extends ConsumerState<WebSettingsPage> {
       await action();
     } on Object catch (error) {
       if (!mounted) return;
-      setState(() => _error = 'Could not finish: $error');
+      final String text = error.toString();
+      final String message =
+          (text.contains('row-level security') ||
+                  text.contains('permission denied'))
+              ? 'This account is read-only, so changes are not allowed.'
+              : 'Could not finish: $error';
+      setState(() => _error = message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -59,7 +65,7 @@ class _WebSettingsPageState extends ConsumerState<WebSettingsPage> {
           Uint8List.fromList(utf8.encode(export.jsonText)),
           mime: 'application/json',
         );
-        setState(() => _message = 'Snapshot downloaded.');
+        _setMessage('Snapshot downloaded.');
       });
 
   Future<void> _importJson() => _run(() async {
@@ -69,7 +75,7 @@ class _WebSettingsPageState extends ConsumerState<WebSettingsPage> {
             await ImportSnapshotUseCase(ref.read(transactionRepositoryProvider))(
           utf8.decode(picked.bytes),
         );
-        setState(() => _message =
+        _setMessage(
             'Imported ${result.imported} rows, ${result.duplicates} already stored.');
       });
 
@@ -83,7 +89,7 @@ class _WebSettingsPageState extends ConsumerState<WebSettingsPage> {
           Uint8List.fromList(utf8.encode(csv.text)),
           mime: 'text/csv',
         );
-        setState(() => _message = 'CSV downloaded.');
+        _setMessage('CSV downloaded.');
       });
 
   Future<void> _exportPdf() => _run(() async {
@@ -97,8 +103,14 @@ class _WebSettingsPageState extends ConsumerState<WebSettingsPage> {
           bytes,
           mime: 'application/pdf',
         );
-        setState(() => _message = 'PDF downloaded.');
+        _setMessage('PDF downloaded.');
       });
+
+  /// Sets the success line only while the page is still mounted.
+  void _setMessage(String message) {
+    if (!mounted) return;
+    setState(() => _message = message);
+  }
 
   Future<void> _signOut() async {
     await Supabase.instance.client.auth.signOut();

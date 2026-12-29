@@ -75,7 +75,8 @@ void main() {
       await tester.tap(find.byIcon(Icons.visibility_outlined));
       await tester.pumpAndSettle();
 
-      expect(find.text('Rp ••••••'), findsOneWidget);
+      expect(find.text('Rp ••••••'), findsNWidgets(3),
+          reason: 'balance, income and expense are all hidden together');
       expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
 
       // Tap to show balance again

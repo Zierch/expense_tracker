@@ -26,6 +26,7 @@ class _AddTransactionPageState extends ConsumerState<AddTransactionPage> {
   final _noteController = TextEditingController();
   DateTime _date = _dateOnly(DateTime.now());
   bool _isLoading = false;
+  String? _loadError;
 
   /// The creation time of the row being edited, kept so an edit does not restamp it.
   ///
@@ -108,22 +109,33 @@ class _AddTransactionPageState extends ConsumerState<AddTransactionPage> {
   }
 
   Future<void> _loadTransaction() async {
-    final transactions = await ref.read(getTransactionsUseCaseProvider).call();
-    final transaction = transactions.firstWhere(
-      (t) => t.id == widget.transactionId,
-      orElse: () => throw Exception('Transaction not found'),
-    );
-    setState(() {
-      _type = transaction.type;
-      _amountController.text = formatIdrAmount(transaction.amount);
-      _selectedCategoryId = transaction.categoryId;
-      _selectedSubcategoryId = transaction.subcategoryId;
-      _noteController.text = transaction.note ?? '';
-      _date = _dateOnly(transaction.date);
-      _createdAt = transaction.createdAt;
-    });
-    // After the row, so the categories are the ones its subcategory belongs to.
-    await _loadCategories();
+    try {
+      final transactions =
+          await ref.read(getTransactionsUseCaseProvider).call();
+      if (!mounted) return;
+      final transaction = transactions.firstWhere(
+        (t) => t.id == widget.transactionId,
+        orElse: () => throw StateError('Transaction not found'),
+      );
+      setState(() {
+        _type = transaction.type;
+        _amountController.text = formatIdrAmount(transaction.amount);
+        _selectedCategoryId = transaction.categoryId;
+        _selectedSubcategoryId = transaction.subcategoryId;
+        _noteController.text = transaction.note ?? '';
+        _date = _dateOnly(transaction.date);
+        _createdAt = transaction.createdAt;
+      });
+      // After the row, so the categories are the ones its subcategory belongs to.
+      await _loadCategories();
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = error is StateError
+            ? 'This transaction no longer exists. It may have been deleted.'
+            : 'Could not load this transaction: $error';
+      });
+    }
   }
 
   void _appendAmount(String digits) {
@@ -196,7 +208,9 @@ class _AddTransactionPageState extends ConsumerState<AddTransactionPage> {
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
-      body: Form(
+      body: _loadError != null
+          ? _buildLoadError(textColor: textColor, mutedColor: mutedColor)
+          : Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -262,6 +276,45 @@ class _AddTransactionPageState extends ConsumerState<AddTransactionPage> {
         ),
       ),
     );
+  }
+
+  /// Shown when an edit deep link names a row that no longer exists, so the
+  /// page offers a way back instead of an endless spinner.
+  Widget _buildLoadError({
+    required Color textColor,
+    required Color mutedColor,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.receipt_long_outlined, size: 48, color: mutedColor),
+            const SizedBox(height: 12),
+            Text(
+              _loadError!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: textColor),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _goBack,
+              icon: const Icon(Icons.arrow_back, size: 18),
+              label: const Text('Back to dashboard'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _goBack() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/');
+    }
   }
 
   Widget _buildTypeSelector({
@@ -354,9 +407,9 @@ class _AddTransactionPageState extends ConsumerState<AddTransactionPage> {
               color: primaryColor,
               fontWeight: FontWeight.w600,
             ),
-            // Decoration, not value: "Rp. " cannot be typed over or deleted, and
+            // Decoration, not value: "Rp " cannot be typed over or deleted, and
             // it is on screen before the first digit arrives.
-            prefixText: 'Rp. ',
+            prefixText: 'Rp ',
             prefixStyle: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w700,
@@ -673,7 +726,8 @@ class _AddTransactionPageState extends ConsumerState<AddTransactionPage> {
     // An edit cannot be saved before its row arrives: the values on screen would be the
     // form's defaults rather than the transaction's. Disabled, rather than accepting a tap
     // that quietly does nothing.
-    final bool canSave = widget.transactionId == null || _createdAt != null;
+    final bool canSave = _selectedCategoryId != null &&
+        (widget.transactionId == null || _createdAt != null);
 
     final Color disabledBg = isDark
         ? const Color(0xFF244239).withOpacity(0.5)
@@ -740,14 +794,20 @@ class _AddTransactionPageState extends ConsumerState<AddTransactionPage> {
         await ref.read(updateTransactionUseCaseProvider).call(transaction);
       }
 
-      if (mounted) context.pop();
+      if (mounted) _goBack();
     } catch (e) {
       if (mounted) {
         final bool isDark = Theme.of(context).brightness == Brightness.dark;
+        final String text = e.toString();
+        final String message =
+            (text.contains('row-level security') ||
+                    text.contains('permission denied'))
+                ? 'This account is read-only, so changes cannot be saved.'
+                : 'Could not save the transaction: $e';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Error: $e',
+              message,
               style: TextStyle(
                 color: isDark ? const Color(0xFF101916) : Colors.white,
               ),
